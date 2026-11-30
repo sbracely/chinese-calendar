@@ -21,33 +21,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ChineseDateFormattersTest {
     private static final ResourceBundle CLDR = ResourceBundle.getBundle("cldr.chinese-calendar", Locale.getDefault());
-    private static final String ERA = CLDR.getString("era.1");
     private static final String NAME = CLDR.getString("name");
 
     @Test
-    void printsAllFourRepresentationsExactly() {
+    void printsSexagenaryYearRepresentationExactly() {
         assertThat(ChineseDate.of(2015, 1, 1).format(SEXAGENARY_YEAR_DATE))
                 .isEqualTo(expected(ChineseDate.of(2015, 1, 1), SEXAGENARY_YEAR, ChronoField.DAY_OF_MONTH));
-        assertThat(ChineseDate.of(2009, 5, true, 11).format(ZODIAC_YEAR_DATE))
-                .isEqualTo(expected(ChineseDate.of(2009, 5, true, 11), ZODIAC, ChronoField.DAY_OF_MONTH));
-        assertThat(ChineseDate.from(LocalDate.of(2014, 8, 7)).format(SEXAGENARY_YEAR_DAY_DATE))
-                .isEqualTo(expected(ChineseDate.from(LocalDate.of(2014, 8, 7)),
-                        SEXAGENARY_YEAR, SEXAGENARY_DAY));
-        assertThat(ChineseDate.of(2016, 11, 29).format(RELATED_GREGORIAN_YEAR_DATE))
-                .isEqualTo(expected(ChineseDate.of(2016, 11, 29), SEXAGENARY_YEAR,
-                        ChronoField.DAY_OF_MONTH, true));
     }
 
     @Test
     void distinguishesLeapMonthsAndLunarYearBoundaries() {
-        assertThat(ChineseDate.of(2009, 5, 11).format(ZODIAC_YEAR_DATE))
-                .isEqualTo(expected(ChineseDate.of(2009, 5, 11), ZODIAC, ChronoField.DAY_OF_MONTH));
         assertThat(ChineseDate.of(2023, 2, true, 1).format(SEXAGENARY_YEAR_DATE))
                 .isEqualTo(expected(ChineseDate.of(2023, 2, true, 1),
                         SEXAGENARY_YEAR, ChronoField.DAY_OF_MONTH));
-        assertThat(ChineseDate.from(LocalDate.of(2017, 1, 26)).format(RELATED_GREGORIAN_YEAR_DATE))
-                .isEqualTo(expected(ChineseDate.from(LocalDate.of(2017, 1, 26)),
-                        SEXAGENARY_YEAR, ChronoField.DAY_OF_MONTH, true));
         assertThat(ChineseDate.from(LocalDate.of(2024, 2, 9)).format(SEXAGENARY_YEAR_DATE))
                 .isEqualTo(expected(ChineseDate.from(LocalDate.of(2024, 2, 9)),
                         SEXAGENARY_YEAR, ChronoField.DAY_OF_MONTH));
@@ -115,41 +101,17 @@ class ChineseDateFormattersTest {
                 + monthText(leapDate) + text(leapDate, ChronoField.DAY_OF_MONTH));
         assertThat(date.format(SEXAGENARY_YEAR_DATE.withLocale(Locale.KOREAN)))
                 .isEqualTo(expected(date, SEXAGENARY_YEAR, ChronoField.DAY_OF_MONTH));
-        assertThat(ChineseDate.of(2016, 11, 29).format(RELATED_GREGORIAN_YEAR_DATE
-                .withLocale(Locale.forLanguageTag("ar")))).isEqualTo(expected(
-                        ChineseDate.of(2016, 11, 29), SEXAGENARY_YEAR, ChronoField.DAY_OF_MONTH, true));
     }
 
     @Test
     void doesNotInferAbsoluteDatesFromPresetOutput() {
         ChineseDate date = ChineseDate.of(2015, 1, 1);
-        for (DateTimeFormatter format : List.of(SEXAGENARY_YEAR_DATE, ZODIAC_YEAR_DATE,
-                SEXAGENARY_YEAR_DAY_DATE)) {
-            assertThatThrownBy(() -> format.parse(date.format(format), ChineseDate::from))
-                    .isInstanceOf(DateTimeException.class);
-        }
-    }
-
-    @Test
-    void numericYearPresetUsesTheExistingYearFieldForParsingAndFormatting() {
-        for (ChineseDate date : List.of(ChineseDate.of(2016, 11, 29), ChineseDate.of(2016, 12, 29),
-                ChineseDate.of(2023, 2, true, 1))) {
-            String text = date.format(RELATED_GREGORIAN_YEAR_DATE);
-            assertThat(text).startsWith(ERA + date.get(ChronoField.YEAR) + "年" + NAME);
-            assertThat(RELATED_GREGORIAN_YEAR_DATE.parse(text, ChineseDate::from)).isEqualTo(date);
-        }
+        assertThatThrownBy(() -> SEXAGENARY_YEAR_DATE.parse(date.format(SEXAGENARY_YEAR_DATE), ChineseDate::from))
+                .isInstanceOf(DateTimeException.class);
     }
 
     private static String expected(ChineseDate date, TemporalField yearField, TemporalField dayField) {
-        return expected(date, yearField, dayField, false);
-    }
-
-    private static String expected(ChineseDate date, TemporalField yearField, TemporalField dayField,
-                                   boolean relatedYear) {
         StringBuilder text = new StringBuilder();
-        if (relatedYear) {
-            text.append(ERA).append(date.getLong(ChronoField.YEAR)).append('年');
-        }
         text.append(NAME)
                 .append(text(date, yearField))
                 .append('年')

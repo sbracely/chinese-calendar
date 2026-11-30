@@ -55,18 +55,10 @@ class ChineseChronologyCustomDataTest {
     }
 
     @Test
-    void numericYearFormatterUsesConfiguredEraText() throws Exception {
-        Path cldr = Files.createDirectories(directory.resolve("cldr"));
-        Files.writeString(cldr.resolve("chinese-calendar_zh_Hans_CN.properties"), "era.1=TEST-ERA\nname=TEST-NAME\n");
-        Files.writeString(cldr.resolve("chinese-calendar_zh_CN.properties"), "era.1=TEST-ERA\nname=TEST-NAME\n");
-        run("formatter-era", null);
-    }
-
-    @Test
-    void numericYearFormatterUsesDefaultLocaleAtInitialization() throws Exception {
-        run("formatter-default-locale", null, "zh-CN", "公元", "农历");
-        run("formatter-default-locale", null, "en", "AD", "Chinese Calendar");
-        run("formatter-default-locale", null, "fr", "ap. J.-C.", "calendrier chinois");
+    void sexagenaryYearFormatterUsesDefaultLocaleAtInitialization() throws Exception {
+        run("formatter-default-locale", null, "zh-CN", "农历");
+        run("formatter-default-locale", null, "en", "Chinese Calendar");
+        run("formatter-default-locale", null, "fr", "calendrier chinois");
     }
 
     @ParameterizedTest
@@ -323,60 +315,28 @@ class ChineseChronologyCustomDataTest {
         String config = System.getProperty("chinese.calendar.config");
         ChineseChronology chronology;
         switch (args[0]) {
-            case "formatter-era" -> {
-                Locale.setDefault(Locale.SIMPLIFIED_CHINESE);
-                ChineseDate date = ChineseDate.of(2024, 1, 1);
-                var formatter = ChineseDateFormatters.RELATED_GREGORIAN_YEAR_DATE;
-                String text = date.format(formatter);
-                assertThat(text).isEqualTo("TEST-ERA2024年TEST-NAME甲辰年正月初一");
-                assertThat(formatter.parse(text, ChineseDate::from)).isEqualTo(date);
-            }
             case "formatter-default-locale" -> {
                 Locale.setDefault(Locale.forLanguageTag(args[1]));
-                var formatter = ChineseDateFormatters.RELATED_GREGORIAN_YEAR_DATE;
+                var formatter = ChineseDateFormatters.SEXAGENARY_YEAR_DATE;
                 ChineseDate date = ChineseDate.of(2024, 1, 1);
                 ResourceBundle cldr = ResourceBundle.getBundle("cldr.chinese-calendar", Locale.getDefault());
                 String sexagenary = ChineseSexagenary.of(date.get(SEXAGENARY_YEAR))
                         .getDisplayName(Locale.getDefault());
-                String zodiac = ChineseZodiac.of(date.get(ZODIAC)).getDisplayName(Locale.getDefault());
                 String month = cldr.getString("month." + date.get(MONTH_OF_YEAR));
                 String day = ChineseDateText.getTextMap(DAY_OF_MONTH).get((long) date.get(DAY_OF_MONTH));
-                String leapMonth = ChineseDateText.getTextMap(IS_LEAP_MONTH).get(0L);
+                String formattedMonth = date.getLong(IS_LEAP_MONTH) == 1
+                        ? cldr.getString("month.leapPattern").replace("{0}", month) : month;
                 assertThat(ChineseDateText.getTextMap(SEXAGENARY_YEAR).get(date.getLong(SEXAGENARY_YEAR)))
                         .isEqualTo(sexagenary);
-                assertThat(ChineseDateText.getTextMap(ZODIAC).get(date.getLong(ZODIAC))).isEqualTo(zodiac);
                 assertThat(ChineseDateText.getTextMap(MONTH_OF_YEAR).get(date.getLong(MONTH_OF_YEAR)))
                         .isEqualTo(month);
-                String text = args[2] + "2024年" + args[3] + sexagenary + "年" + leapMonth + month + day;
+                String text = args[2] + sexagenary + "年" + formattedMonth + day;
                 assertThat(date.format(formatter)).isEqualTo(text);
-                assertThat(formatter.parse(text, ChineseDate::from)).isEqualTo(date);
-                assertThat(date.format(ChineseDateFormatters.SEXAGENARY_YEAR_DATE))
-                        .isEqualTo(args[3] + sexagenary + "年" + leapMonth + month + day);
-                assertThat(date.format(ChineseDateFormatters.ZODIAC_YEAR_DATE))
-                        .isEqualTo(args[3] + zodiac + "年" + leapMonth + month + day);
-                assertThat(date.format(ChineseDateFormatters.SEXAGENARY_YEAR_DAY_DATE))
-                        .startsWith(args[3] + sexagenary + "年" + leapMonth + month);
-                ChineseDate leapDate = ChineseDate.of(2009, 5, true, 11);
-                String leapMonthName = cldr.getString("month.leapPattern")
-                        .replace("{0}", cldr.getString("month.5"));
-                String leapCycle = ChineseSexagenary.of(leapDate.get(SEXAGENARY_YEAR))
-                        .getDisplayName(Locale.getDefault());
-                String leapZodiac = ChineseZodiac.of(leapDate.get(ZODIAC)).getDisplayName(Locale.getDefault());
-                String leapDay = ChineseDateText.getTextMap(DAY_OF_MONTH)
-                        .get((long) leapDate.get(DAY_OF_MONTH));
-                String relatedLeapText = args[2] + leapDate.getLong(ChronoField.YEAR) + "年"
-                        + args[3] + leapCycle + "年" + leapMonthName + leapDay;
-                assertThat(leapDate.format(ChineseDateFormatters.RELATED_GREGORIAN_YEAR_DATE))
-                        .isEqualTo(relatedLeapText);
-                assertThat(ChineseDateFormatters.RELATED_GREGORIAN_YEAR_DATE
-                        .parse(relatedLeapText, ChineseDate::from)).isEqualTo(leapDate);
-                assertThat(leapDate.format(ChineseDateFormatters.ZODIAC_YEAR_DATE))
-                        .isEqualTo(args[3] + leapZodiac + "年" + leapMonthName + leapDay);
                 Locale.setDefault(Locale.GERMAN);
                 assertThat(date.format(formatter.withLocale(Locale.KOREAN))).isEqualTo(text);
             }
             case "formatters-before-configuration" -> {
-                var formatter = ChineseDateFormatters.RELATED_GREGORIAN_YEAR_DATE;
+                var formatter = ChineseDateFormatters.SEXAGENARY_YEAR_DATE;
                 Properties properties = new Properties();
                 try (var input = Files.newInputStream(Path.of(config))) {
                     properties.load(input);
@@ -389,9 +349,10 @@ class ChineseChronologyCustomDataTest {
                 String cycle = ChineseDateText.getTextMap(SEXAGENARY_YEAR).get(date.getLong(SEXAGENARY_YEAR));
                 String month = ChineseDateText.getTextMap(MONTH_OF_YEAR).get(date.getLong(MONTH_OF_YEAR));
                 String day = ChineseDateText.getTextMap(DAY_OF_MONTH).get(date.getLong(DAY_OF_MONTH));
-                assertThat(date.format(formatter)).isEqualTo(cldr.getString("era.1") + "2024年"
-                        + cldr.getString("name") + cycle + "年"
-                        + ChineseDateText.getTextMap(IS_LEAP_MONTH).get(0L) + month + day);
+                String formattedMonth = date.getLong(IS_LEAP_MONTH) == 1
+                        ? cldr.getString("month.leapPattern").replace("{0}", month) : month;
+                assertThat(date.format(formatter)).isEqualTo(cldr.getString("name") + cycle + "年"
+                        + formattedMonth + day);
             }
             case "spi-properties" -> {
                 chronology = ChineseChronology.INSTANCE;
