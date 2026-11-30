@@ -2,13 +2,13 @@ package io.github.sbracely.chinese.calendar;
 
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.DecimalStyle;
 import java.time.format.ResolverStyle;
 import java.time.temporal.TemporalField;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
-import static io.github.sbracely.chinese.calendar.ChineseTemporalField.*;
+import static io.github.sbracely.chinese.calendar.ChineseTemporalField.SEXAGENARY_YEAR;
 import static java.time.temporal.ChronoField.DAY_OF_MONTH;
 import static java.time.temporal.ChronoField.MONTH_OF_YEAR;
 
@@ -22,39 +22,105 @@ import static java.time.temporal.ChronoField.MONTH_OF_YEAR;
  * For custom field combinations, use {@link ChineseDateText#getTextMap(TemporalField)}.
  * 自定义字段组合可使用 {@link ChineseDateText#getTextMap(TemporalField)}。
  * <p>
- * CLDR-backed text maps and the calendar name use the default locale at initialization.
- * CLDR 文本映射和历法名称使用类初始化时的默认语言环境。
- * Chinese literals and day names remain unchanged when the formatter locale changes.
- * 格式化器的语言环境变化时，中文固定文字和日名不会随之变化。
+ * The preset uses the default locale at initialization; {@link #localizedBy(Locale)} creates a locale-specific copy.
+ * 预设格式器在类初始化时使用默认语言环境；{@link #localizedBy(Locale)} 可创建指定语言环境的副本。
+ * Text maps and pattern literals remain as resolved at initialization when the formatter locale changes.
+ * 格式化器语言环境变化时，文本映射和模式字面量仍保持初始化时解析的内容。
  * Changing the default locale or using {@code withLocale} later does not change them.
  * 之后更改默认语言环境或调用 {@code withLocale} 不会改变这些文本。
  */
 public final class ChineseDateFormatters {
 
-    private static final ResourceBundle CLDR = ResourceBundle.getBundle("cldr.chinese-calendar");
-
     private ChineseDateFormatters() {
     }
 
     /**
-     * Sexagenary year, numbered lunar month and day, such as 农历乙未年正月初一 with a Chinese default locale.
-     * 干支纪年、数序纪月、数序纪日，例如默认语言环境为中文时“农历乙未年正月初一”。
+     * Sexagenary year, numbered lunar month and day, ordered by the CLDR {@code date.pattern.UMd} pattern.
+     * 干支纪年、数序纪月、数序纪日，顺序由 CLDR {@code date.pattern.UMd} 模式决定。
+     * For example, 乙未年正月初一 with a Chinese default locale.
+     * 例如默认语言环境为中文时“乙未年正月初一”。
      */
-    public static final DateTimeFormatter SEXAGENARY_YEAR_DATE;
+    public static final DateTimeFormatter SEXAGENARY_YEAR_DATE = localizedBy(Locale.getDefault());
 
-    static {
-        DateTimeFormatterBuilder sexagenaryYearDate = new DateTimeFormatterBuilder()
-                .appendLiteral(CLDR.getString("name"))
-                .appendText(SEXAGENARY_YEAR, ChineseDateText.getTextMap(SEXAGENARY_YEAR))
-                .appendLiteral('年');
-        ChineseDateText.appendLeapMonthPrefix(sexagenaryYearDate);
-        sexagenaryYearDate.appendText(MONTH_OF_YEAR, ChineseDateText.getTextMap(MONTH_OF_YEAR));
-        ChineseDateText.appendLeapMonthSuffix(sexagenaryYearDate);
-        SEXAGENARY_YEAR_DATE = sexagenaryYearDate
-                .appendText(DAY_OF_MONTH, ChineseDateText.getTextMap(DAY_OF_MONTH))
-                .toFormatter(Locale.SIMPLIFIED_CHINESE)
+    /**
+     * Creates this formatter using the CLDR resources for the locale.
+     * The formatter uses the locale for CLDR text and pattern lookup while retaining the Chinese chronology.
+     *
+     * @param locale the locale to use
+     * @return a new formatter localized for the specified locale
+     * @throws NullPointerException if locale is {@code null}
+     */
+    public static DateTimeFormatter localizedBy(Locale locale) {
+        Objects.requireNonNull(locale, "locale");
+        ResourceBundle cldr = ResourceBundle.getBundle("cldr.chinese-calendar",
+                ChineseDateText.resourceLocale(locale));
+        DateTimeFormatterBuilder sexagenaryYearDate = new DateTimeFormatterBuilder();
+        appendPattern(sexagenaryYearDate, cldr.getString("date.pattern.UMd"), locale);
+        return sexagenaryYearDate.toFormatter(locale)
                 .withChronology(ChineseChronology.INSTANCE)
-                .withDecimalStyle(DecimalStyle.STANDARD)
                 .withResolverStyle(ResolverStyle.STRICT);
+    }
+
+    private static void appendPattern(DateTimeFormatterBuilder builder, String pattern, Locale locale) {
+        Objects.requireNonNull(builder, "builder");
+        Objects.requireNonNull(pattern, "pattern");
+        for (int index = 0; index < pattern.length(); ) {
+            char symbol = pattern.charAt(index);
+            if (symbol == '\'') {
+                if (index + 1 < pattern.length() && pattern.charAt(index + 1) == '\'') {
+                    builder.appendLiteral('\'');
+                    index += 2;
+                    continue;
+                }
+                StringBuilder literal = new StringBuilder();
+                index++;
+                boolean closed = false;
+                while (index < pattern.length()) {
+                    char quoted = pattern.charAt(index++);
+                    if (quoted == '\'') {
+                        if (index < pattern.length() && pattern.charAt(index) == '\'') {
+                            literal.append('\'');
+                            index++;
+                        } else {
+                            closed = true;
+                            break;
+                        }
+                    } else {
+                        literal.append(quoted);
+                    }
+                }
+                if (!closed) {
+                    throw new IllegalArgumentException("Unterminated quoted literal in CLDR date pattern: " + pattern);
+                }
+                builder.appendLiteral(literal.toString());
+                continue;
+            }
+            if (isPatternLetter(symbol)) {
+                int end = index + 1;
+                while (end < pattern.length() && pattern.charAt(end) == symbol) {
+                    end++;
+                }
+                switch (symbol) {
+                    case 'U' -> builder.appendText(SEXAGENARY_YEAR,
+                            ChineseDateText.getTextMap(SEXAGENARY_YEAR, locale));
+                    case 'M' -> {
+                        ChineseDateText.appendLeapMonthPrefix(builder, locale);
+                        builder.appendText(MONTH_OF_YEAR, ChineseDateText.getTextMap(MONTH_OF_YEAR, locale));
+                        ChineseDateText.appendLeapMonthSuffix(builder, locale);
+                    }
+                    case 'd' -> builder.appendText(DAY_OF_MONTH, ChineseDateText.getTextMap(DAY_OF_MONTH, locale));
+                    default -> throw new IllegalArgumentException(
+                            "Unsupported field in CLDR date pattern: " + pattern.substring(index, end));
+                }
+                index = end;
+                continue;
+            }
+            builder.appendLiteral(symbol);
+            index++;
+        }
+    }
+
+    private static boolean isPatternLetter(char character) {
+        return character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z';
     }
 }

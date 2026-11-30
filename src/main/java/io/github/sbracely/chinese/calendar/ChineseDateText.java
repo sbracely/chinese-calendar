@@ -18,24 +18,20 @@ import java.util.function.IntFunction;
  * 这些映射用于农历日期字段，而非公历月、日字段。
  * Explicit text maps are not translated by changing a formatter's locale.
  * 显式文本映射不会随格式化器的语言环境变化而自动翻译。
- * CLDR-backed cycle, zodiac and month names use the default locale at class initialization.
- * 来自 CLDR 的干支、生肖和月份名称使用本类初始化时的默认语言环境。
+ * CLDR-backed cycle, zodiac, month and day names use the default locale at class initialization.
+ * 来自 CLDR 的干支、生肖、月份和日期名称使用本类初始化时的默认语言环境。
  */
 public final class ChineseDateText {
     private static final Locale LOCALE = Locale.getDefault();
     private static final ResourceBundle CLDR = ResourceBundle.getBundle("cldr.chinese-calendar", LOCALE);
-    private static final String LEAP_MONTH_PATTERN = CLDR.getString("month.leapPattern");
-    private static final int LEAP_MONTH_PLACEHOLDER = leapMonthPlaceholder(LEAP_MONTH_PATTERN);
-    private static final String LEAP_MONTH_PREFIX = LEAP_MONTH_PATTERN.substring(0, LEAP_MONTH_PLACEHOLDER);
-    private static final String LEAP_MONTH_SUFFIX = LEAP_MONTH_PATTERN.substring(LEAP_MONTH_PLACEHOLDER + 3);
+    private static final String LEAP_MONTH_PREFIX = leapMonthPrefix(CLDR);
     private static final Map<Long, String> SEXAGENARY = textMap(60,
             value -> ChineseSexagenary.of(value).getDisplayName(LOCALE));
     private static final Map<Long, String> ZODIAC = textMap(12,
             value -> ChineseZodiac.of(value).getDisplayName(LOCALE));
     private static final Map<Long, String> MONTH = textMap(12, value -> CLDR.getString("month." + value));
-    private static final Map<Long, String> DAY = textMap(30, ChineseDateText::dayName);
+    private static final Map<Long, String> DAY = textMap(30, value -> CLDR.getString("day." + value));
     private static final Map<Long, String> LEAP_MONTH_PREFIX_MAP = Map.of(0L, "", 1L, LEAP_MONTH_PREFIX);
-    private static final Map<Long, String> LEAP_MONTH_SUFFIX_MAP = Map.of(0L, "", 1L, LEAP_MONTH_SUFFIX);
 
     private ChineseDateText() {
     }
@@ -92,6 +88,32 @@ public final class ChineseDateText {
         throw new UnsupportedTemporalTypeException("No Chinese text map for field: " + field);
     }
 
+    static Map<Long, String> getTextMap(TemporalField field, Locale locale) {
+        Objects.requireNonNull(field, "field");
+        Objects.requireNonNull(locale, "locale");
+        if (locale.equals(LOCALE)) {
+            return getTextMap(field);
+        }
+        ResourceBundle cldr = cldr(locale);
+        if (field == ChronoField.MONTH_OF_YEAR) {
+            return textMap(12, value -> cldr.getString("month." + value));
+        }
+        if (field == ChronoField.DAY_OF_MONTH) {
+            return textMap(30, value -> cldr.getString("day." + value));
+        }
+        if (field instanceof ChineseTemporalField chineseField) {
+            return switch (chineseField) {
+                case SEXAGENARY_YEAR, SEXAGENARY_DAY ->
+                        textMap(60, value -> ChineseSexagenary.of(value).getDisplayName(locale));
+                case ZODIAC -> textMap(12, value -> ChineseZodiac.of(value).getDisplayName(locale));
+                case IS_LEAP_MONTH -> Map.of(0L, "", 1L, leapMonthPrefix(cldr));
+                case MONTH_AS_ORDINAL_OF_YEAR ->
+                        throw new UnsupportedTemporalTypeException("No Chinese text map for field: " + field);
+            };
+        }
+        throw new UnsupportedTemporalTypeException("No Chinese text map for field: " + field);
+    }
+
     /**
      * Appends the CLDR leap-month prefix when the pattern has one.
      * 如果 CLDR 闰月模式包含前缀，则追加此前缀。
@@ -104,9 +126,15 @@ public final class ChineseDateText {
      *                              如果 builder 为 {@code null}
      */
     public static DateTimeFormatterBuilder appendLeapMonthPrefix(DateTimeFormatterBuilder builder) {
+        return appendLeapMonthPrefix(builder, LOCALE);
+    }
+
+    static DateTimeFormatterBuilder appendLeapMonthPrefix(DateTimeFormatterBuilder builder, Locale locale) {
         Objects.requireNonNull(builder, "builder");
-        if (!LEAP_MONTH_PREFIX.isEmpty()) {
-            builder.appendText(ChineseTemporalField.IS_LEAP_MONTH, LEAP_MONTH_PREFIX_MAP);
+        Objects.requireNonNull(locale, "locale");
+        String prefix = leapMonthPrefix(cldr(locale));
+        if (!prefix.isEmpty()) {
+            builder.appendText(ChineseTemporalField.IS_LEAP_MONTH, Map.of(0L, "", 1L, prefix));
         }
         return builder;
     }
@@ -123,11 +151,51 @@ public final class ChineseDateText {
      *                              如果 builder 为 {@code null}
      */
     public static DateTimeFormatterBuilder appendLeapMonthSuffix(DateTimeFormatterBuilder builder) {
+        return appendLeapMonthSuffix(builder, LOCALE);
+    }
+
+    static DateTimeFormatterBuilder appendLeapMonthSuffix(DateTimeFormatterBuilder builder, Locale locale) {
         Objects.requireNonNull(builder, "builder");
-        if (!LEAP_MONTH_SUFFIX.isEmpty()) {
-            builder.appendText(ChineseTemporalField.IS_LEAP_MONTH, LEAP_MONTH_SUFFIX_MAP);
+        Objects.requireNonNull(locale, "locale");
+        String suffix = leapMonthSuffix(cldr(locale));
+        if (!suffix.isEmpty()) {
+            builder.appendText(ChineseTemporalField.IS_LEAP_MONTH, Map.of(0L, "", 1L, suffix));
         }
         return builder;
+    }
+
+    private static String leapMonthPrefix(ResourceBundle cldr) {
+        String pattern = cldr.getString("month.leapPattern");
+        return pattern.substring(0, leapMonthPlaceholder(pattern));
+    }
+
+    private static String leapMonthSuffix(ResourceBundle cldr) {
+        String pattern = cldr.getString("month.leapPattern");
+        return pattern.substring(leapMonthPlaceholder(pattern) + 3);
+    }
+
+    static Locale resourceLocale(Locale locale) {
+        String regionOverride = locale.getUnicodeLocaleType("rg");
+        if (regionOverride == null || !regionOverride.endsWith("zzzz")) {
+            return locale;
+        }
+        String region = regionOverride.substring(0, regionOverride.length() - 4);
+        boolean alphaRegion = region.length() == 2 && isAsciiLetter(region.charAt(0))
+                && isAsciiLetter(region.charAt(1));
+        boolean numericRegion = region.length() == 3 && region.chars().allMatch(Character::isDigit);
+        if (!alphaRegion && !numericRegion) {
+            return locale;
+        }
+        return new Locale.Builder().setLocale(locale).setRegion(region)
+                .setUnicodeLocaleKeyword("rg", null).build();
+    }
+
+    private static ResourceBundle cldr(Locale locale) {
+        return ResourceBundle.getBundle("cldr.chinese-calendar", resourceLocale(locale));
+    }
+
+    private static boolean isAsciiLetter(char character) {
+        return character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z';
     }
 
     private static int leapMonthPlaceholder(String pattern) {
@@ -148,13 +216,4 @@ public final class ChineseDateText {
         return Map.copyOf(result);
     }
 
-    private static String dayName(int day) {
-        return switch (day) {
-            case 10 -> "初十";
-            case 20 -> "二十";
-            case 30 -> "三十";
-            default -> (day < 10 ? "初" : day < 20 ? "十" : "廿")
-                    + "一二三四五六七八九".charAt(day % 10 - 1);
-        };
-    }
 }

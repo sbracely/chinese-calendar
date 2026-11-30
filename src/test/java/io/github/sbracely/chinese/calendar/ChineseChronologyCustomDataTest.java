@@ -56,9 +56,10 @@ class ChineseChronologyCustomDataTest {
 
     @Test
     void sexagenaryYearFormatterUsesDefaultLocaleAtInitialization() throws Exception {
-        run("formatter-default-locale", null, "zh-CN", "农历");
-        run("formatter-default-locale", null, "en", "Chinese Calendar");
-        run("formatter-default-locale", null, "fr", "calendrier chinois");
+        run("formatter-default-locale", null, "zh-CN");
+        run("formatter-default-locale", null, "en");
+        run("formatter-default-locale", null, "fr");
+        run("formatter-default-locale", null, "vi");
     }
 
     @ParameterizedTest
@@ -323,15 +324,14 @@ class ChineseChronologyCustomDataTest {
                 String sexagenary = ChineseSexagenary.of(date.get(SEXAGENARY_YEAR))
                         .getDisplayName(Locale.getDefault());
                 String month = cldr.getString("month." + date.get(MONTH_OF_YEAR));
-                String day = ChineseDateText.getTextMap(DAY_OF_MONTH).get((long) date.get(DAY_OF_MONTH));
-                String formattedMonth = date.getLong(IS_LEAP_MONTH) == 1
-                        ? cldr.getString("month.leapPattern").replace("{0}", month) : month;
                 assertThat(ChineseDateText.getTextMap(SEXAGENARY_YEAR).get(date.getLong(SEXAGENARY_YEAR)))
                         .isEqualTo(sexagenary);
                 assertThat(ChineseDateText.getTextMap(MONTH_OF_YEAR).get(date.getLong(MONTH_OF_YEAR)))
                         .isEqualTo(month);
-                String text = args[2] + sexagenary + "年" + formattedMonth + day;
+                String text = expectedPattern(date, cldr);
                 assertThat(date.format(formatter)).isEqualTo(text);
+                ChineseDate leapDate = ChineseDate.of(2023, 2, true, 1);
+                assertThat(leapDate.format(formatter)).isEqualTo(expectedPattern(leapDate, cldr));
                 Locale.setDefault(Locale.GERMAN);
                 assertThat(date.format(formatter.withLocale(Locale.KOREAN))).isEqualTo(text);
             }
@@ -347,12 +347,9 @@ class ChineseChronologyCustomDataTest {
                 assertThat(LocalDate.from(date)).isEqualTo(LocalDate.of(2024, 2, 10));
                 ResourceBundle cldr = ResourceBundle.getBundle("cldr.chinese-calendar", Locale.getDefault());
                 String cycle = ChineseDateText.getTextMap(SEXAGENARY_YEAR).get(date.getLong(SEXAGENARY_YEAR));
-                String month = ChineseDateText.getTextMap(MONTH_OF_YEAR).get(date.getLong(MONTH_OF_YEAR));
-                String day = ChineseDateText.getTextMap(DAY_OF_MONTH).get(date.getLong(DAY_OF_MONTH));
-                String formattedMonth = date.getLong(IS_LEAP_MONTH) == 1
-                        ? cldr.getString("month.leapPattern").replace("{0}", month) : month;
-                assertThat(date.format(formatter)).isEqualTo(cldr.getString("name") + cycle + "年"
-                        + formattedMonth + day);
+                assertThat(date.format(formatter)).isEqualTo(expectedPattern(date, cldr));
+                assertThat(ChineseDateText.getTextMap(SEXAGENARY_YEAR).get(date.getLong(SEXAGENARY_YEAR)))
+                        .isEqualTo(cycle);
             }
             case "spi-properties" -> {
                 chronology = ChineseChronology.INSTANCE;
@@ -528,5 +525,58 @@ class ChineseChronologyCustomDataTest {
             }
             default -> throw new AssertionError("Unknown action: " + args[0]);
         }
+    }
+
+    private static String expectedPattern(ChineseDate date, ResourceBundle cldr) {
+        String pattern = cldr.getString("date.pattern.UMd");
+        StringBuilder text = new StringBuilder();
+        for (int index = 0; index < pattern.length();) {
+            char symbol = pattern.charAt(index++);
+            if (symbol == '\'') {
+                if (index < pattern.length() && pattern.charAt(index) == '\'') {
+                    text.append('\'');
+                    index++;
+                } else {
+                    while (index < pattern.length()) {
+                        char quoted = pattern.charAt(index++);
+                        if (quoted == '\'') {
+                            if (index < pattern.length() && pattern.charAt(index) == '\'') {
+                                text.append('\'');
+                                index++;
+                            } else {
+                                break;
+                            }
+                        } else {
+                            text.append(quoted);
+                        }
+                    }
+                }
+            } else if (isPatternLetter(symbol)) {
+                while (index < pattern.length() && pattern.charAt(index) == symbol) {
+                    index++;
+                }
+                switch (symbol) {
+                    case 'U' -> text.append(ChineseDateText.getTextMap(SEXAGENARY_YEAR)
+                            .get(date.getLong(SEXAGENARY_YEAR)));
+                    case 'M' -> {
+                        String month = ChineseDateText.getTextMap(MONTH_OF_YEAR)
+                                .get(date.getLong(MONTH_OF_YEAR));
+                        if (date.getLong(IS_LEAP_MONTH) == 1) {
+                            month = cldr.getString("month.leapPattern").replace("{0}", month);
+                        }
+                        text.append(month);
+                    }
+                    case 'd' -> text.append(cldr.getString("day." + date.get(DAY_OF_MONTH)));
+                    default -> throw new IllegalArgumentException("Unexpected pattern field: " + symbol);
+                }
+            } else {
+                text.append(symbol);
+            }
+        }
+        return text.toString();
+    }
+
+    private static boolean isPatternLetter(char character) {
+        return character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z';
     }
 }
