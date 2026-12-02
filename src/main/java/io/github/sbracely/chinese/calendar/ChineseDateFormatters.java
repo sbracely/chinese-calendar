@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 
 import static io.github.sbracely.chinese.calendar.ChineseTemporalField.SEXAGENARY_YEAR;
+import static io.github.sbracely.chinese.calendar.ChineseTemporalField.ZODIAC;
 import static java.time.temporal.ChronoField.DAY_OF_MONTH;
 import static java.time.temporal.ChronoField.MONTH_OF_YEAR;
 
@@ -43,6 +44,12 @@ public final class ChineseDateFormatters {
     public static final DateTimeFormatter SEXAGENARY_YEAR_DATE = localizedBy(Locale.getDefault());
 
     /**
+     * Zodiac, numbered lunar month and day, ordered by the CLDR {@code date.pattern.zodiacUMd} pattern.
+     * 生肖纪年、数序纪月、数序纪日，顺序由 CLDR {@code date.pattern.zodiacUMd} 模式决定。
+     */
+    public static final DateTimeFormatter ZODIAC_YEAR_DATE = localizedZodiacBy(Locale.getDefault());
+
+    /**
      * Creates this formatter using the CLDR resources for the locale.
      * The formatter uses the locale for CLDR text and pattern lookup while retaining the Chinese chronology.
      *
@@ -51,11 +58,26 @@ public final class ChineseDateFormatters {
      * @throws NullPointerException if locale is {@code null}
      */
     public static DateTimeFormatter localizedBy(Locale locale) {
+        return localizedBy(locale, "date.pattern.UMd");
+    }
+
+    /**
+     * Creates the zodiac-year formatter using the CLDR resources for the locale.
+     *
+     * @param locale the locale to use
+     * @return a new formatter localized for the specified locale
+     * @throws NullPointerException if locale is {@code null}
+     */
+    public static DateTimeFormatter localizedZodiacBy(Locale locale) {
+        return localizedBy(locale, "date.pattern.zodiacUMd");
+    }
+
+    private static DateTimeFormatter localizedBy(Locale locale, String patternKey) {
         Objects.requireNonNull(locale, "locale");
         ResourceBundle cldr = ResourceBundle.getBundle("cldr.chinese-calendar",
                 ChineseDateText.resourceLocale(locale));
         DateTimeFormatterBuilder sexagenaryYearDate = new DateTimeFormatterBuilder();
-        appendPattern(sexagenaryYearDate, cldr.getString("date.pattern.UMd"), locale);
+        appendPattern(sexagenaryYearDate, cldr.getString(patternKey), locale);
         return sexagenaryYearDate.toFormatter(locale)
                 .withChronology(ChineseChronology.INSTANCE)
                 .withResolverStyle(ResolverStyle.STRICT);
@@ -65,6 +87,11 @@ public final class ChineseDateFormatters {
         Objects.requireNonNull(builder, "builder");
         Objects.requireNonNull(pattern, "pattern");
         for (int index = 0; index < pattern.length(); ) {
+            if (pattern.startsWith("{zodiac}", index)) {
+                builder.appendText(ZODIAC, ChineseDateText.getTextMap(ZODIAC, locale));
+                index += "{zodiac}".length();
+                continue;
+            }
             char symbol = pattern.charAt(index);
             if (symbol == '\'') {
                 if (index + 1 < pattern.length() && pattern.charAt(index + 1) == '\'') {

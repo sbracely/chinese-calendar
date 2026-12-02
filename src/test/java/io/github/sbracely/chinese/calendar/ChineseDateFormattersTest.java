@@ -30,6 +30,17 @@ class ChineseDateFormattersTest {
     }
 
     @Test
+    void printsZodiacYearUsingLocalizedPattern() {
+        ChineseDate date = ChineseDate.of(2024, 1, 1);
+        assertThat(date.format(ZODIAC_YEAR_DATE)).isEqualTo(expected(date, Locale.getDefault(),
+                "date.pattern.zodiacUMd"));
+
+        DateTimeFormatter english = ChineseDateFormatters.localizedZodiacBy(Locale.ENGLISH);
+        assertThat(english.getChronology()).isEqualTo(ChineseChronology.INSTANCE);
+        assertThat(date.format(english)).isEqualTo(expected(date, Locale.ENGLISH, "date.pattern.zodiacUMd"));
+    }
+
+    @Test
     void distinguishesLeapMonthsAndLunarYearBoundaries() {
         assertThat(ChineseDate.of(2023, 2, true, 1).format(SEXAGENARY_YEAR_DATE))
                 .isEqualTo(expected(ChineseDate.of(2023, 2, true, 1)));
@@ -134,10 +145,20 @@ class ChineseDateFormattersTest {
     }
 
     private static String expected(ChineseDate date, Locale locale) {
+        return expected(date, locale, "date.pattern.UMd");
+    }
+
+    private static String expected(ChineseDate date, Locale locale, String patternKey) {
         ResourceBundle cldr = ResourceBundle.getBundle("cldr.chinese-calendar", ChineseDateText.resourceLocale(locale));
-        String pattern = cldr.getString("date.pattern.UMd");
+        String pattern = cldr.getString(patternKey);
         StringBuilder text = new StringBuilder();
         for (int index = 0; index < pattern.length();) {
+            if (pattern.startsWith("{zodiac}", index)) {
+                text.append(ChineseDateText.getTextMap(ZODIAC, locale)
+                        .get(date.getLong(ZODIAC)));
+                index += "{zodiac}".length();
+                continue;
+            }
             char symbol = pattern.charAt(index++);
             if (symbol == '\'') {
                 if (index < pattern.length() && pattern.charAt(index) == '\'') {
