@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 
 import static io.github.sbracely.chinese.calendar.ChineseTemporalField.SEXAGENARY_YEAR;
+import static io.github.sbracely.chinese.calendar.ChineseTemporalField.SEXAGENARY_DAY;
 import static io.github.sbracely.chinese.calendar.ChineseTemporalField.ZODIAC;
 import static java.time.temporal.ChronoField.DAY_OF_MONTH;
 import static java.time.temporal.ChronoField.MONTH_OF_YEAR;
@@ -50,6 +51,12 @@ public final class ChineseDateFormatters {
     public static final DateTimeFormatter ZODIAC_YEAR_DATE = localizedZodiacBy(Locale.getDefault());
 
     /**
+     * Sexagenary day, numbered lunar month and year, ordered by the CLDR {@code date.pattern.sexagenaryDayUMd} pattern.
+     * 干支纪日、数序纪月和干支纪年，顺序由 CLDR {@code date.pattern.sexagenaryDayUMd} 模式决定。
+     */
+    public static final DateTimeFormatter SEXAGENARY_DAY_DATE = localizedSexagenaryDayBy(Locale.getDefault());
+
+    /**
      * Creates this formatter using the CLDR resources for the locale.
      * The formatter uses the locale for CLDR text and pattern lookup while retaining the Chinese chronology.
      *
@@ -72,6 +79,17 @@ public final class ChineseDateFormatters {
         return localizedBy(locale, "date.pattern.zodiacUMd");
     }
 
+    /**
+     * Creates the sexagenary-day formatter using the CLDR resources for the locale.
+     *
+     * @param locale the locale to use
+     * @return a new formatter localized for the specified locale
+     * @throws NullPointerException if locale is {@code null}
+     */
+    public static DateTimeFormatter localizedSexagenaryDayBy(Locale locale) {
+        return localizedBy(locale, "date.pattern.sexagenaryDayUMd");
+    }
+
     private static DateTimeFormatter localizedBy(Locale locale, String patternKey) {
         Objects.requireNonNull(locale, "locale");
         ResourceBundle cldr = ResourceBundle.getBundle("cldr.chinese-calendar",
@@ -90,6 +108,11 @@ public final class ChineseDateFormatters {
             if (pattern.startsWith("{zodiac}", index)) {
                 builder.appendText(ZODIAC, ChineseDateText.getTextMap(ZODIAC, locale));
                 index += "{zodiac}".length();
+                continue;
+            }
+            if (pattern.startsWith("{sexagenaryDay}", index)) {
+                builder.appendText(SEXAGENARY_DAY, ChineseDateText.getTextMap(SEXAGENARY_DAY, locale));
+                index += "{sexagenaryDay}".length();
                 continue;
             }
             char symbol = pattern.charAt(index);

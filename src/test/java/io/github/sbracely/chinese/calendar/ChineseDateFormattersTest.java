@@ -41,6 +41,18 @@ class ChineseDateFormattersTest {
     }
 
     @Test
+    void printsSexagenaryDayUsingLocalizedPattern() {
+        ChineseDate date = ChineseDate.of(2024, 1, 1);
+        assertThat(date.format(SEXAGENARY_DAY_DATE)).isEqualTo(expected(date, Locale.getDefault(),
+                "date.pattern.sexagenaryDayUMd"));
+
+        DateTimeFormatter english = ChineseDateFormatters.localizedSexagenaryDayBy(Locale.ENGLISH);
+        assertThat(english.getChronology()).isEqualTo(ChineseChronology.INSTANCE);
+        assertThat(date.format(english))
+                .isEqualTo(expected(date, Locale.ENGLISH, "date.pattern.sexagenaryDayUMd"));
+    }
+
+    @Test
     void distinguishesLeapMonthsAndLunarYearBoundaries() {
         assertThat(ChineseDate.of(2023, 2, true, 1).format(SEXAGENARY_YEAR_DATE))
                 .isEqualTo(expected(ChineseDate.of(2023, 2, true, 1)));
@@ -157,6 +169,12 @@ class ChineseDateFormattersTest {
                 text.append(ChineseDateText.getTextMap(ZODIAC, locale)
                         .get(date.getLong(ZODIAC)));
                 index += "{zodiac}".length();
+                continue;
+            }
+            if (pattern.startsWith("{sexagenaryDay}", index)) {
+                text.append(ChineseDateText.getTextMap(SEXAGENARY_DAY, locale)
+                        .get(date.getLong(SEXAGENARY_DAY)));
+                index += "{sexagenaryDay}".length();
                 continue;
             }
             char symbol = pattern.charAt(index++);
